@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Live Assistant - DeepSeek</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 20px; background: #f4f7f6; display: flex; flex-direction: column; align-items: center; }
+        .container { max-width: 800px; width: 100%; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        h2 { color: #1a73e8; text-align: center; margin-bottom: 20px; }
+        label { font-weight: bold; display: block; margin-bottom: 8px; color: #444; }
+        textarea { width: 100%; height: 120px; border: 1px solid #ddd; border-radius: 8px; padding: 12px; font-size: 14px; box-sizing: border-box; resize: vertical; margin-bottom: 15px; }
+        
+        .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        select { padding: 8px; border-radius: 6px; border: 1px solid #ddd; font-size: 14px; }
+        
+        .controls { display: flex; gap: 10px; justify-content: center; align-items: center; margin-bottom: 10px;}
+        button { padding: 12px 25px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; transition: all 0.2s; }
+        .btn-start { background: #1a73e8; color: white; }
+        .btn-stop { background: #dadce0; color: #3c4043; }
+        .btn-get { background: #34a853; color: white; width: 100%; font-size: 16px; margin-top: 10px; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        
+        .help-text { text-align: center; font-size: 13px; color: #666; margin-bottom: 20px; font-style: italic; }
+        
+        .box { border: 1px solid #e8eaed; background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 15px; min-height: 60px; }
+        .box h3 { margin-top: 0; font-size: 16px; color: #5f6368; border-bottom: 1px solid #ddd; padding-bottom: 5px; }
+        #question { color: #d93025; font-size: 18px; line-height: 1.4; font-weight: 500; }
+        #answer { color: #202124; line-height: 1.6; white-space: pre-wrap; font-size: 15px; }
+        
+        .status-dot { height: 12px; width: 12px; border-radius: 50%; display: inline-block; margin-right: 8px; background: #bbb; }
+        .active { background: #ea4335; animation: blink 1s infinite; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+        .error-msg { color: #d93025; font-weight: bold; background: #fce8e6; padding: 10px; border-radius: 4px; margin-top: 10px; border: 1px solid #f5c2c7; white-space: pre-wrap; word-break: break-all; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>AI Live Assistant</h2>
+    
+    <label for="sources">Step 1: Paste Your Sources (Context):</label>
+    <textarea id="sources" placeholder="Paste your reference text here..."></textarea>
+    
+    <div class="row">
+        <label style="margin:0;">Step 2: Ask a Question</label>
+        <select id="lang-select">
+            <option value="en-US">English (US)</option>
+            <option value="en-GB">English (UK)</option>
+            <option value="es-ES">Spanish</option>
+            <option value="fr-FR">French</option>
+            <option value="de-DE">German</option>
+            <option value="zh-CN">Mandarin (China)</option>
+            <option value="ar-SA">Arabic</option>
+            <option value="fa-IR" selected>Persian (Farsi)</option>
+        </select>
+    </div>
+
+    <div class="controls">
+        <button id="btn-start" class="btn-start" onclick="startListening()">● Start Listening</button>
+        <button class="btn-stop" onclick="stopListening()">Stop</button>
+    </div>
+    <div class="help-text">💡 Shortcut: Press <b>Ctrl + Space</b> to start/stop recording</div>
+    
+    <div class="box">
+        <h3><span id="status-dot" class="status-dot"></span> Detected Question:</h3>
+        <div id="question">Waiting for audio input...</div>
+    </div>
+    
+    <button class="btn-get" onclick="getAnswer()">Get Answer from DeepSeek</button>
+    
+    <div class="box" style="margin-top: 20px; background: #fff; border-left: 5px solid #34a853;">
+        <h3>DeepSeek Answer:</h3>
+        <div id="answer">The answer will appear here.</div>
+    </div>
+</div>
+
+<script>
+    let lastQuestion = "";
+    let isRecording = false; // Track recording state
+    
+    // Setup Speech Recognition
+    const SpeechRecognition = window.webkitSpeechRecognition || window.SpeechRecognition;
+    const recognition = new SpeechRecognition();
+    recognition.interimResults = true;
+    recognition.continuous = true;
+    
+    // Handle state changes
+    recognition.onstart = () => {
+        isRecording = true;
+        document.getElementById("status-dot").classList.add("active");
+        document.getElementById("btn-start").innerText = "● Recording...";
+        if (document.getElementById("question").innerText.includes("Waiting")) {
+            document.getElementById("question").innerText = "Listening...";
+        }
+    };
+
+    recognition.onend = () => {
+        isRecording = false;
+        document.getElementById("status-dot").classList.remove("active");
+        document.getElementById("btn-start").innerText = "● Start Listening";
+    };
+
+    recognition.onresult = (event) => {
+        let transcript = "";
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+            transcript += event.results[i][0].transcript;
+        }
+        document.getElementById("question").innerText = transcript;
+        lastQuestion = transcript;
+    };
+
+    function startListening() {
+        if (isRecording) return;
+        // Update language right before starting
+        recognition.lang = document.getElementById("lang-select").value;
+        try {
+            recognition.start();
+        } catch (e) { 
+            console.log("Mic already active"); 
+        }
+    }
+
+    function stopListening() {
+        if (!isRecording) return;
+        recognition.stop();
+    }
+
+    // Keyboard shortcut to toggle recording
+    document.addEventListener('keydown', (e) => {
+        // Check for Ctrl + Space
+        if (e.ctrlKey && e.code === 'Space') {
+            e.preventDefault(); // Prevent page from scrolling down
+            if (isRecording) {
+                stopListening();
+            } else {
+                startListening();
+            }
+        }
+    });
+
+    async function getAnswer() {
+        const questionText = lastQuestion || document.getElementById("question").innerText;
+        const sourcesText = document.getElementById("sources").value;
+        const answerBox = document.getElementById("answer");
+
+        if (!questionText || questionText.includes("Waiting") || questionText.includes("Listening...")) {
+            return alert("Please speak a question first.");
+        }
+
+        answerBox.innerHTML = "Thinking... 🧠";
+
+        try {
+            const response = await fetch('/api/ask', {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    context: sourcesText,
+                    question: questionText
+                })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                answerBox.innerText = data.answer;
+            } else {
+                answerBox.innerHTML = `<div class="error-msg">Backend Error: ${data.detail}</div>`;
+            }
+        } catch (error) {
+            answerBox.innerHTML = `<div class="error-msg">Network Error: Failed to reach the Python backend. Make sure the server is running.</div>`;
+            console.error(error);
+        }
+    }
+</script>
+</body>
+</html>
